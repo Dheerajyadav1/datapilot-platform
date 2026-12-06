@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo/logo.png" width="140"/>
+
 # DataPilot
 
 ### Intelligent Data Engineering & Analytics Platform
