@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import requests
 
 from agents.tools.base_tool import BaseTool
@@ -35,7 +36,7 @@ class PipelineTool(BaseTool):
                 "status": "Not Found"
             }
 
-        with open(run_results) as file:
+        with open(run_results, encoding="utf-8") as file:
 
             results = json.load(file)
 
@@ -43,13 +44,15 @@ class PipelineTool(BaseTool):
 
         failed = 0
 
-        for result in results["results"]:
+        for result in results.get("results", []):
 
-            if result["status"] == "success":
+            status = result.get("status")
+
+            if status in ("success", "pass"):
 
                 success += 1
 
-            else:
+            elif status != "skipped":
 
                 failed += 1
 
@@ -62,30 +65,50 @@ class PipelineTool(BaseTool):
             "failed_models": failed,
         }
 
-
-
     def airflow_status(self):
 
-        try:
+        base_url = os.getenv("AIRFLOW_BASE_URL")
+        if base_url:
+            candidates = [base_url.rstrip("/")]
+        elif os.getenv("POSTGRES_HOST") == "postgres":
+            candidates = [
+                "http://airflow-webserver:8080",
+                "http://localhost:8080",
+            ]
+        else:
+            candidates = [
+                "http://localhost:8080",
+                "http://airflow-webserver:8080",
+            ]
 
-            response = requests.get(
-                "http://localhost:8080/api/v1/health",
-                auth=("airflow", "airflow"),
-                timeout=5,
-            )
+        auth = (
+            os.getenv("AIRFLOW_USER", "airflow"),
+            os.getenv("AIRFLOW_PASSWORD", "airflow"),
+        )
 
-            if response.status_code == 200:
+        last_error = None
 
-                return response.json()
+        for url in candidates:
+            try:
+                response = requests.get(
+                    f"{url}/api/v1/health",
+                    auth=auth,
+                    timeout=5,
+                )
 
-            return {
-                "status": "Unavailable",
-                "status_code": response.status_code,
-            }
+                if response.status_code == 200:
+                    return response.json()
 
-        except Exception as exc:
+                last_error = {
+                    "status": "Unavailable",
+                    "status_code": response.status_code,
+                    "url": url,
+                }
+            except Exception as exc:
+                last_error = {
+                    "status": "Offline",
+                    "error": str(exc),
+                    "url": url,
+                }
 
-            return {
-                "status": "Offline",
-                "error": str(exc),
-            }
+        return last_error or {"status": "Offline"}

@@ -19,7 +19,8 @@ class GeminiProvider(BaseLLMProvider):
         if GeminiProvider._model is None:
 
             genai.configure(
-                api_key=settings.GEMINI_API_KEY
+                api_key=settings.GEMINI_API_KEY,
+                transport="rest",
             )
 
             GeminiProvider._model = genai.GenerativeModel(
@@ -42,7 +43,8 @@ class GeminiProvider(BaseLLMProvider):
             )
 
         response = self.model.generate_content(
-            prompt
+            prompt,
+            request_options={"timeout": 60},
         )
 
         return response.text
@@ -63,6 +65,7 @@ class GeminiProvider(BaseLLMProvider):
         response = self.model.generate_content(
             prompt,
             stream=True,
+            request_options={"timeout": 60},
         )
 
         for chunk in response:
